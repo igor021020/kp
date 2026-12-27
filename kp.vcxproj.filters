@@ -27,5 +27,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" />
+    <None Include="reactor.txt" />
+    <None Include="pipe.txt" />
+    <None Include="run.cmd" />
   </ItemGroup>
 </Project>
