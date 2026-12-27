@@ -122,7 +122,10 @@ static int monitor(Model model, Settings settings, FILE *input, FILE *log, int d
     int maximum = model == REACTOR ? REACTOR_COUNT : CAPACITY;
     ReadStatus status;
     State state;
-    (void)dialog;
+    double first_q = 0, first_sum = 0, choice, bound;
+    int left = model == REACTOR ? FIRST_INDEX : 0;
+    int right;
+    Statistics result;
 
     if (model == REACTOR)
         report(log, "РАБОТА  /  Реактор, %%   UCL = %.10g\n", settings.ucl);
@@ -148,7 +151,11 @@ static int monitor(Model model, Settings settings, FILE *input, FILE *log, int d
         report(log, "%s  (%s)\n", state_name(state), reason(model, state, x));
         if (state == WARNING) ++warnings;
         if (state == ALARM) {
-            if (first < 0) first = count;
+            if (first < 0) {
+                first = count;
+                first_q = q;
+                first_sum = sum;
+            }
             ++alarms;
         }
         ++count;
@@ -161,11 +168,31 @@ static int monitor(Model model, Settings settings, FILE *input, FILE *log, int d
                model == REACTOR ? "70 измерений" : "хотя бы одно измерение");
         return 0;
     }
-    if (first >= 0)
+    if (first >= 0) {
         report(log, "Первое превышение: измерение %d, Q[%d] = %.9g\n",
-               first + 1, first, data[first]);
-    else report(log, "Превышений нет.\n");
-    /* STAT */
+               first + 1, first, first_q);
+        if (model == PIPELINE) report(log, "S при превышении = %.9g\n", first_sum);
+    } else report(log, "Превышений нет.\n");
+    right = model == REACTOR ? LAST_INDEX : count - 1;
+    if (dialog) {
+        printf("Интервал Q[%d..%d].  1  Принять    2  Задать свой\n", left, right);
+        if (!ask("Выбор > ", 1, 2, 1, &choice)) return 0;
+        if (choice == 2) {
+            if (!ask("Левый индекс L > ", 0, count - 1, 1, &bound)) return 0;
+            left = (int)bound;
+            if (!ask("Правый индекс R > ", left, count - 1, 1, &bound)) return 0;
+            right = (int)bound;
+        }
+    }
+    if (!statistics(model, data, count, left, right, &result)) return 0;
+    report(log, "СТАТИСТИКА  Q[%d..%d]   n = %d\n", left, right, right - left + 1);
+    report(log, "Среднее = %.10g\n", result.mean);
+    if (model == REACTOR) {
+        report(log, "Медиана = %.10g\n", result.median);
+    } else {
+        report(log, "СКО = %.10g   Выше среднего = %d   Ниже среднего = %d\n",
+               result.deviation, result.above, result.below);
+    }
     return 1;
 }
 
